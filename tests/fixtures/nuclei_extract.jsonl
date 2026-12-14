@@ -1,0 +1,2 @@
+{"template-id":"exposed-panels","info":{"name":"Publicly accessible panel","severity":"medium","tags":["panel","exposure"],"classification":{"cwe-id":["CWE-200"]}},"type":"http","host":"http://juiceshop:3000","matched-at":"http://juiceshop:3000/api/ftp","matcher-name":"ftp-panel"}
+{"template-id":"tech-detect","info":{"name":"Technology Detection","severity":"info","tags":["tech"]},"type":"http","host":"http://juiceshop:3000","matched-at":"http://juiceshop:3000"}

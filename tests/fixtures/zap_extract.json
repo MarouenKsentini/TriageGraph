@@ -1,0 +1,115 @@
+{
+    "@programName":  "ZAP",
+    "@version":  "extract-of-data/zap_juiceshop.json",
+    "@generated":  "trimmed fixture",
+    "site":  [
+                 {
+                     "@name":  "http://juiceshop:3000",
+                     "@host":  "juiceshop",
+                     "@port":  "3000",
+                     "@ssl":  "false",
+                     "alerts":  [
+                                    {
+                                        "pluginid":  "10038",
+                                        "alertRef":  "10038-1",
+                                        "alert":  "Content Security Policy (CSP) Header Not Set",
+                                        "name":  "Content Security Policy (CSP) Header Not Set",
+                                        "riskcode":  "2",
+                                        "confidence":  "3",
+                                        "riskdesc":  "Medium (High)",
+                                        "desc":  "\u003cp\u003eContent Security Policy (CSP) is an added layer of security that helps to detect and mitigate certain types of attacks, including Cross Site Scripting (XSS) and data injection attacks. These attacks are used for everything from data theft to site defacement or distribution of malware. CSP provides a set of standard HTTP headers that allow website owners to declare approved sources of content that browsers should be allowed to load on that page — covered types are JavaScript, CSS, HTML frames, fonts, images and embeddable objects such as Java applets, ActiveX, audio and video files.\u003c/p\u003e",
+                                        "instances":  [
+                                                          {
+                                                              "id":  "19",
+                                                              "uri":  "http://juiceshop:3000",
+                                                              "nodeName":  "http://juiceshop:3000",
+                                                              "method":  "GET",
+                                                              "param":  "",
+                                                              "attack":  "",
+                                                              "evidence":  "",
+                                                              "otherinfo":  ""
+                                                          },
+                                                          {
+                                                              "id":  "40",
+                                                              "uri":  "http://juiceshop:3000/ftp/coupons_2013.md.bak",
+                                                              "nodeName":  "http://juiceshop:3000/ftp/coupons_2013.md.bak",
+                                                              "method":  "GET",
+                                                              "param":  "",
+                                                              "attack":  "",
+                                                              "evidence":  "",
+                                                              "otherinfo":  ""
+                                                          }
+                                                      ],
+                                        "count":  "5",
+                                        "systemic":  true,
+                                        "solution":  "\u003cp\u003eEnsure that your web server, application server, load balancer, etc. is configured to set the Content-Security-Policy header.\u003c/p\u003e",
+                                        "otherinfo":  "",
+                                        "reference":  "\u003cp\u003ehttps://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP\u003c/p\u003e\u003cp\u003ehttps://cheatsheetseries.owasp.org/cheatsheets/Content_Security_Policy_Cheat_Sheet.html\u003c/p\u003e\u003cp\u003ehttps://www.w3.org/TR/CSP/\u003c/p\u003e\u003cp\u003ehttps://w3c.github.io/webappsec-csp/\u003c/p\u003e\u003cp\u003ehttps://web.dev/articles/csp\u003c/p\u003e\u003cp\u003ehttps://caniuse.com/#feat=contentsecuritypolicy\u003c/p\u003e\u003cp\u003ehttps://content-security-policy.com/\u003c/p\u003e",
+                                        "cweid":  "693",
+                                        "wascid":  "15",
+                                        "sourceid":  "8"
+                                    },
+                                    {
+                                        "pluginid":  "90004",
+                                        "alertRef":  "90004-2",
+                                        "alert":  "Cross-Origin-Embedder-Policy Header Missing or Invalid",
+                                        "name":  "Cross-Origin-Embedder-Policy Header Missing or Invalid",
+                                        "riskcode":  "1",
+                                        "confidence":  "2",
+                                        "riskdesc":  "Low (Medium)",
+                                        "desc":  "\u003cp\u003eCross-Origin-Embedder-Policy header is a response header that prevents a document from loading any cross-origin resources that don\u0027t explicitly grant the document permission (using CORP or CORS).\u003c/p\u003e",
+                                        "instances":  [
+                                                          {
+                                                              "id":  "15",
+                                                              "uri":  "http://juiceshop:3000",
+                                                              "nodeName":  "http://juiceshop:3000",
+                                                              "method":  "GET",
+                                                              "param":  "Cross-Origin-Embedder-Policy",
+                                                              "attack":  "",
+                                                              "evidence":  "",
+                                                              "otherinfo":  ""
+                                                          }
+                                                      ],
+                                        "count":  "5",
+                                        "systemic":  false,
+                                        "solution":  "\u003cp\u003eEnsure that the application/web server sets the Cross-Origin-Embedder-Policy header appropriately, and that it sets the Cross-Origin-Embedder-Policy header to \u0027require-corp\u0027 for documents.\u003c/p\u003e\u003cp\u003eIf possible, ensure that the end user uses a standards-compliant and modern web browser that supports the Cross-Origin-Embedder-Policy header (https://caniuse.com/mdn-http_headers_cross-origin-embedder-policy).\u003c/p\u003e",
+                                        "otherinfo":  "",
+                                        "reference":  "\u003cp\u003ehttps://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Cross-Origin-Embedder-Policy\u003c/p\u003e",
+                                        "cweid":  "693",
+                                        "wascid":  "14",
+                                        "sourceid":  "8"
+                                    },
+                                    {
+                                        "pluginid":  "10109",
+                                        "alertRef":  "10109",
+                                        "alert":  "Modern Web Application",
+                                        "name":  "Modern Web Application",
+                                        "riskcode":  "0",
+                                        "confidence":  "2",
+                                        "riskdesc":  "Informational (Medium)",
+                                        "desc":  "\u003cp\u003eThe application appears to be a modern web application. If you need to explore it automatically then the Client Spider may well be more effective than the standard one.\u003c/p\u003e",
+                                        "instances":  [
+                                                          {
+                                                              "id":  "25",
+                                                              "uri":  "http://juiceshop:3000",
+                                                              "nodeName":  "http://juiceshop:3000",
+                                                              "method":  "GET",
+                                                              "param":  "",
+                                                              "attack":  "",
+                                                              "evidence":  "\u003cscript\u003e\n    window.addEventListener(\"load\", function(){\n      window.cookieconsent.initialise({\n        \"palette\": {\n          \"popup\": { \"background\": \"var(--theme-primary)\", \"text\": \"var(--theme-text)\" },\n          \"button\": { \"background\": \"var(--theme-accent)\", \"text\": \"var(--theme-text)\" }\n        },\n        \"theme\": \"classic\",\n        \"position\": \"bottom-right\",\n        \"content\": { \"message\": \"This website uses fruit cookies to ensure you get the juiciest tracking experience.\", \"dismiss\": \"Me want it!\", \"link\": \"But me wait!\", \"href\": \"https://www.youtube.com/watch?v=9PnbKL3wuH4\" }\n      })});\n  \u003c/script\u003e",
+                                                              "otherinfo":  "No links have been found while there are scripts, which is an indication that this is a modern web application."
+                                                          }
+                                                      ],
+                                        "count":  "5",
+                                        "systemic":  true,
+                                        "solution":  "\u003cp\u003eThis is an informational alert and so no changes are required.\u003c/p\u003e",
+                                        "otherinfo":  "\u003cp\u003eNo links have been found while there are scripts, which is an indication that this is a modern web application.\u003c/p\u003e",
+                                        "reference":  "",
+                                        "cweid":  "-1",
+                                        "wascid":  "-1",
+                                        "sourceid":  "8"
+                                    }
+                                ]
+                 }
+             ]
+}

@@ -1,0 +1,16 @@
+services:
+  juiceshop:
+    image: bkimminich/juice-shop
+    ports: ["3300:3000"]
+  dvwa:
+    image: vulnerables/web-dvwa
+    ports: ["8800:80"]
+    environment:
+      MYSQL_PASS: "Root1234"
+  zap:
+    image: ghcr.io/zaproxy/zaproxy:stable
+    profiles: ["scan"]
+    depends_on: [juiceshop]
+    volumes: ["./data:/zap/wrk"]
+    command: ["zap-baseline.py", "-t", "http://juiceshop:3000",
+              "-J", "zap_juiceshop.json", "-m", "3", "-T", "60"]

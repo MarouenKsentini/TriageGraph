@@ -5,7 +5,7 @@ DVWA). Deterministic dedupe and soft-404 filtering run **before** any model call
 only ever sees the findings a human would actually have to think about.
 
 > **Status: work in progress — Phase 0 done, Phase 1 starting.** See
-> [Progress](#progress--work-in-progress). No triage module exists yet; this repo currently
+> [Progress](#progress-work-in-progress). No triage module exists yet; this repo currently
 > contains the environment, the local labs, and a verified ZAP baseline scan.
 
 ---
@@ -17,10 +17,13 @@ only ever sees the findings a human would actually have to think about.
 - [Pipeline](#pipeline)
 - [Repo layout](#repo-layout)
 - [Stack](#stack)
-- [Progress / work in progress](#progress--work-in-progress)
-- [Quick start](#quick-start)
+- [Progress: work in progress](#progress-work-in-progress)
+- [Environment setup: verify the tools, create the uv env](#environment-setup-verify-the-tools-create-the-uv-env)
+- [Quick start](#quick-start-daily-commands)
 - [Local labs](#local-labs)
 - [Baseline ZAP scan](#baseline-zap-scan)
+- [Results (measured)](#results-measured)
+- [How to test](#how-to-test)
 - [Evaluation plan](#evaluation-plan)
 - [Scope and safety rules](#scope-and-safety-rules)
 - [Troubleshooting](#troubleshooting)
@@ -87,7 +90,11 @@ Target shape of the runtime:
 - MCP server exposing exactly two tools to the agent: `run_nuclei` and `probe_http`, both
   scope-checked against the allowlist.
 
-None of the runtime exists yet — see [Progress](#progress--work-in-progress).
+None of the model stage or the runtime exists yet — see [Progress](#progress-work-in-progress).
+What does exist is the deterministic stage end to end: `triagegraph.pipeline.triage()` turns a
+saved artifact into a `Report` with per-finding reasons and a measured funnel, and
+`python -m triagegraph.cli` runs it. Representative run: 33 ZAP instances → 30 unique → 20 kept,
+10 dropped, 0 model calls (details under [Results](#results-measured)).
 
 ## Repo layout
 
@@ -95,30 +102,30 @@ Current tree (everything that exists today):
 
 | Path | Purpose |
 |---|---|
-| `pyproject.toml` | Project metadata, runtime + dev dependencies, pytest and ruff config |
+| `pyproject.toml` | Project metadata, runtime + dev dependencies, hatchling src layout, pytest and ruff config |
 | `uv.lock` | Locked dependency graph — committed |
 | `.python-version` | Pins the managed interpreter to 3.11 |
 | `docker-compose.yml` | Juice Shop (`:3300`), DVWA (`:8800`), ZAP baseline runner (`scan` profile) |
-| `data/` | Container output, mounted at `/zap/wrk` — only `.gitkeep` is committed |
-| `.gitignore` | Excludes `.venv/`, caches, `.env*`, and everything under `data/` |
+| `.env.example` | Committed template; `.env` is local and gitignored |
+| `src/triagegraph/` | `models.py` (contracts), `pipeline.py` (deterministic arm), `cli.py`, `triage/normalise.py`, `triage/dedupe.py`, `triage/filters.py` |
+| `tests/` | 35 tests, offline, ~0.2 s; `tests/fixtures/` holds a trimmed ZAP extract and a Nuclei JSONL sample |
+| `scripts/` | `doctor.py`, `up.ps1`, `scan.ps1`, `test.ps1`, `demo.ps1`, `task.ps1`, `bootstrap.ps1` |
+| `eval/golden/` | Empty until the labels are written (P7) |
+| `data/` | Container output and run reports — ignored, only `.gitkeep` is committed |
+| `.gitignore` | Excludes `.venv/`, caches, `.env*`, everything under `data/`, and `index/` |
 
-Planned tree (created as the phases land):
+Planned and not built yet:
 
 ```
-src/triagegraph/
-  models.py          Finding, TriageResult, dedupe fingerprint
-  scope.py           target allowlist + SSRF guard for probe_http
-  api.py             FastAPI app (/triage, /ingest/findings)
-  nuclei_runner.py   subprocess wrapper, JSONL parsing
-  tools/mcp_server.py  FastMCP server exposing run_nuclei / probe_http
-  triage/            deterministic filters, dedupe, soft-404 baseline
-  agents/            LangGraph nodes + model factory
-  rag/               OWASP Cheat Sheets index (FAISS)
-eval/golden/         hand-labelled findings (*.yaml)
-eval/                scoring harness (precision/recall, tokens, cost, latency)
-tests/               pytest suite
-docs/                design notes, eval protocol, demo script
-hostile_pages/       local pages used to test prompt-injection handling
+src/triagegraph/scope.py        target allowlist + SSRF guard for probe_http
+src/triagegraph/tools/          nuclei runner, HTTP probe, FastMCP server
+src/triagegraph/agents/         verifier node, model factory, LangGraph assembly
+src/triagegraph/rag/            OWASP Cheat Sheets index (FAISS)
+src/triagegraph/api.py          FastAPI app (/scans, /ingest/findings)
+src/triagegraph/report/         ranked report view
+eval/golden/                    hand-labelled findings (*.yaml)
+docs/                           design notes, eval protocol, demo script
+hostile_pages/                  local pages used to test prompt-injection handling
 ```
 
 ## Stack
@@ -130,7 +137,7 @@ hostile_pages/       local pages used to test prompt-injection handling
 | API | FastAPI + Uvicorn | Typed endpoints, auto docs |
 | Contracts | Pydantic v2 | Structured model output, validation at the boundary |
 | Orchestration | LangGraph | Explicit, inspectable state machine instead of one big prompt |
-| Model | Gemini 2.5 Flash via LangChain | Behind a swappable factory so the model is a config knob |
+| Model | Gemini 3.5 Flash via LangChain | Id in `.env` (`LLM_MODEL`), behind a swappable factory so the model is a config knob |
 | Agent tools | FastMCP | `run_nuclei`, `probe_http` as first-class, scope-checked tools |
 | Retrieval | FAISS over OWASP Cheat Sheets | Local, offline, no vector service to run |
 | Scanners | ZAP + Nuclei | Passive baseline for breadth, templates for known-issue classes |
@@ -138,47 +145,49 @@ hostile_pages/       local pages used to test prompt-injection handling
 | Tests | pytest + pytest-asyncio | `asyncio_mode = "auto"` |
 | Lint | ruff (`line-length = 100`, py311) | Single tool, no extra config |
 
-## Progress / work in progress
+## Progress: work in progress
 
 ### At a glance
 
 | Area | State |
 |---|---|
 | Repo scaffold, dependency env, labs, scan harness | **Done** |
-| ZAP baseline report captured from Juice Shop | **Done** — 8 alert types |
-| Finding model + ZAP/Nuclei normalisation | **In progress** — next commit |
-| Deterministic filters (dedupe, soft-404) | Not started |
+| ZAP baseline report captured from Juice Shop | **Done** — 8 alert types, 33 instances |
+| Finding model + ZAP/Nuclei normalisation | **Done** — covered by tests |
+| Deterministic triage (dedupe, rule pack, funnel) | **Done** — 33 → 30 unique → 20 kept, measured below |
+| Soft-404 detection | Implemented and tested, **not wired** — needs the probe (P3) |
 | MCP tools + scope guard | Not started |
 | LangGraph triage nodes | Not started |
 | RAG over OWASP Cheat Sheets | Not started |
 | Eval harness + golden set | Not started |
 | Demo API, docs, write-up | Not started |
 
-Nine phases (P0–P8): **P0 complete, P1 in progress, P2–P8 not started.** The interesting work
-— the triage graph itself — has not begun; what is done is the part that has to be right
-before any model is involved.
+Nine phases (P0–P8): **P0 and P1 complete, P2 complete except the online soft-404 probe,
+P3–P8 not started.** The interesting work — the model layer — has not begun; what is done is
+the part that has to be right before any model is involved.
 
 ### Phase checklist
 
 - [x] **P0 — Foundation.** Repo initialised, uv environment synced (Python 3.11.16), local
       labs defined in Compose, ZAP baseline profile working end to end, report artifact
       produced and inspected, `data/` gitignored.
-- [ ] **P1 — Data model & ingestion** *(in progress)*
-  - [ ] `models.py`: unified `Finding` (id, fingerprint, source, plugin/rule id, name,
-        severity, url, method, param, evidence, instance count) and `TriageResult`
-        (verdict, severity, confidence, root-cause group, rationale, rule/model that decided).
-  - [ ] ZAP JSON parser: report → `Finding[]`, including per-alert instance expansion and
-        `riskcode` → severity mapping.
-  - [ ] Nuclei JSONL parser → `Finding[]`.
-  - [ ] Round-trip tests on the committed ZAP artifact.
-- [ ] **P2 — Deterministic triage**
-  - [ ] Fingerprint-based dedupe (normalise URL path/ID segments, collapse per-URL repeats
-        of one plugin).
-  - [ ] Soft-404 / catch-all detection: baseline a random path, then compare status, length
-        and body similarity; suppress findings whose evidence is the catch-all page.
-  - [ ] Rule pack: drop informational alerts with no action, flag missing-header findings as
-        config issues rather than vulnerabilities, record a reason for every drop.
-  - [ ] Report the reduction rate (input findings → survivor count) measured, not assumed.
+- [x] **P1 — Data model & ingestion.**
+  - [x] `models.py`: unified `Finding` (id, scanner, rule id, name, severity, CWE, url, param,
+        evidence, tags), `TriageResult` (verdict, category, severity, confidence, root-cause
+        group, occurrences, rationale, decided_by), `Triaged`, `Dropped`, `Metrics`, `Report`.
+  - [x] ZAP JSON parser: report → `Finding[]`, per-alert instance expansion, `riskcode` →
+        severity, `cweid` → `CWE-n`, empty strings → `None`.
+  - [x] Nuclei JSONL parser → `Finding[]`, with line-numbered errors instead of silent drops.
+  - [x] Round-trip tests on a committed ZAP extract, no network.
+- [x] **P2 — Deterministic triage** *(offline half)*
+  - [x] Fingerprint-based dedupe (scanner + rule + alert name + path, query stripped), occurrence
+        counts, severity = max of instances.
+  - [x] Rule pack: informational dropped with a reason code, missing-header families flagged as
+        config issues, everything else kept as `needs_review` for the verifier.
+  - [x] Soft-404 / catch-all detection as a pure function (`filters.is_catch_all`), tested.
+  - [ ] Baseline probe that feeds it — needs `tools/http_probe.py` (P3), so
+        `metrics.soft_404_checked` is `false` on every current run.
+  - [x] Reduction rate reported by the pipeline, measured, not assumed.
 - [ ] **P3 — MCP tools + scope**
   - [ ] `scope.py`: allowlist from config/env, scheme + host + port check, block
         redirects off-scope, block link-local/metadata addresses.
@@ -207,22 +216,372 @@ before any model is involved.
 
 ### Current known gaps
 
-- No `src/` package yet, so `uv run python -m triagegraph` does not work — the module is
-  planned, not present.
-- No model credentials wired: no `.env` exists. `GOOGLE_API_KEY` will be required once the
-  graph lands; `.env*` is already gitignored.
-- Nuclei has no Compose service and no runner yet; only ZAP is exercised.
-- No tests exist yet (`tests/` is absent), so `uv run pytest` currently collects nothing.
-- No CI. Checks are local: `uv run pytest`, `uv run ruff check`.
+- **No model layer.** `agents/`, the verifier and the LangGraph assembly are not written, so a
+  report stops at `needs_review` / `config_issue`. No verdict here is model-made.
+- **Soft-404 is offline.** `filters.is_catch_all` has tests, but no probe feeds it yet:
+  `metrics.soft_404_checked` is `false` on every current run.
+- **Nuclei is parse-only.** The JSONL parser is tested on a small synthetic fixture; there is no
+  Compose service, no runner, and no real Nuclei artifact in `data/` yet.
+- **No golden set and no scoring harness**, so this README makes no precision/recall claim.
+- **No API and no report view** (P6), no CI workflow, no `docs/` notes.
+- `tests/fixtures/zap_extract.json` is a trimmed extract of the real report (3 alerts,
+  4 instances) so the suite stays fast and offline.
 
-## Quick start
+## Environment setup: verify the tools, create the uv env
+
+Everything below is run from the repo root in **PowerShell**:
+
+```powershell
+cd C:\Users\marou\Downloads\project_securas\TriageGraph
+```
+
+Do the steps in order. Each one ends with an **Expected** line — do not start the next step
+until it is true. A demo built on a half-verified environment fails later, in a place that
+looks like a code bug and is not.
+
+### What must be installed
+
+| Tool | Minimum | Used for | Needed at |
+|---|---|---|---|
+| **uv** | 0.12 | Interpreter, environment, lockfile, every command | Step 1 |
+| **Python** | 3.11 | Runtime — installed *through uv*, not from python.org | Step 2 |
+| **git** | any current | History, clean-clone test | Step 1 |
+| **Docker Desktop** | 25.x | Juice Shop, DVWA, ZAP container | Step 6 |
+| **Go** | 1.21+ | Only to `go install` Nuclei | Step 6 |
+| **Nuclei** | 3.x | Second scanner, template matches | Step 6 |
+| **Model API key** | — | Verifier node (Phase P4) | Step 6 |
+
+`make`, `jq`, `pip`, `virtualenv` and `Activate.ps1` are **not** part of this setup. Nothing
+here requires them, and mixing them in is what produces the "wrong interpreter" class of bug.
+
+### Step 1 — verify the five base tools
+
+```powershell
+uv --version
+uv python list
+git --version
+docker --version
+go version
+```
+
+| Command | Expected on this machine | If it fails |
+|---|---|---|
+| `uv --version` | `uv 0.12.5 (...)` | `winget install --id=astral-sh.uv -e`, then reopen the shell |
+| `uv python list` | a long list; several `3.11.x` entries | empty list? Step 2 downloads one |
+| `git --version` | `git version 2.54.0.windows.1` | `winget install --id=Git.Git -e` |
+| `docker --version` | `Docker version 25.0.3, ...` | install Docker Desktop; the CLI alone is not enough |
+| `go version` | `go version go1.24.1 windows/amd64` | only needed for Nuclei; `winget install --id=GoLang.Go -e` |
+
+Measured state of this machine when this section was written:
+
+| Component | State | Action |
+|---|---|---|
+| uv | 0.12.5, on PATH | none |
+| Python (global) | 3.13.2 — **unused by this project** | ignore it |
+| Python 3.11 | 3.11.16 managed by uv, `.venv` exists | none |
+| git | 2.54.0.windows.1 | none |
+| Docker CLI | 25.0.3 | daemon was **stopped** — start Docker Desktop (Step 6) |
+| Go | 1.24.1 | none |
+| Nuclei | v3.11.1 installed | run `nuclei -update-templates` once |
+| `.env` | missing | create in Step 6 |
+
+> **Verify the daemon separately.** `docker --version` only proves the CLI exists:
+>
+> ```powershell
+> docker info --format "{{.ServerVersion}} {{.OSType}}"
+> ```
+>
+> A stopped daemon prints `error during connect: ... open //./pipe/docker_engine: The system
+> cannot find the file specified`. Start Docker Desktop and wait 60–90 s; do not reinstall.
+
+### Step 2 — install and pin Python 3.11 through uv
+
+No `python.org` installer, no `-m venv`. uv downloads a managed CPython into
+`%APPDATA%\uv\python\` and pins it for this repo.
+
+```powershell
+uv python install 3.11
+uv python pin 3.11
+Get-Content .python-version        # -> 3.11
+```
+
+Why 3.11 and not the 3.13 already on the machine:
+
+- **Wheels.** `faiss-cpu`, some LangChain extras and a few FastMCP dependencies publish
+  Windows wheels for 3.11 first and later for new interpreters. 3.11 is the safe floor.
+- **One floor, not two.** `requires-python = ">=3.11"` in `pyproject.toml` must match
+  `.python-version`, otherwise uv resolves a lock for an interpreter you never run.
+
+**Expected:** `.python-version` contains exactly `3.11`.
+
+**Failure → fix:** `error: No interpreter found for 3.11` means the download was blocked
+(corporate proxy / TLS interception). Set `$env:UV_NATIVE_TLS=1` for the session or point
+`SSL_CERT_FILE` at the proxy CA. If downloading is impossible, install CPython 3.11 by hand
+and run `uv python pin --no-python-downloads 3.11`.
+
+### Step 3 — create the environment with `uv sync`
+
+This is the whole "create the venv" step. There is no `venv` command, and nothing to
+activate: `.venv/` is created, populated from `uv.lock`, and thrown away whenever you like.
+
+```powershell
+uv sync                 # create/repair .venv from pyproject.toml + uv.lock
+```
+
+What it touches, so the command stops being magic:
+
+| File | Role | Who writes it |
+|---|---|---|
+| `pyproject.toml` | what you asked for (direct deps, python floor) | you / `uv add` |
+| `uv.lock` | exact versions + hashes, full graph — **committed** | only uv |
+| `.python-version` | which interpreter | `uv python pin` |
+| `.venv/` | disposable install target — **gitignored** | uv |
+
+Variants you will actually use:
+
+| Command | Meaning |
+|---|---|
+| `uv sync` | make `.venv` match the lock (and the lock match `pyproject.toml`) |
+| `uv sync --frozen` | reproduce the lock exactly, refuse to update it — the clean-clone test |
+| `uv sync --no-dev` | production/Docker: no pytest, no ruff |
+| `uv sync --reinstall` | folder was moved, or `.venv` is broken beyond trust |
+| `uv add <pkg>` | add a dependency: edits `pyproject.toml` + `uv.lock` + `.venv` |
+| `uv add --dev <pkg>` | same, into the `dev` group |
+| `uv remove <pkg>` | the inverse of `uv add` |
+
+**Expected:** the first run downloads the interpreter and wheels (slow, once); later runs
+print `Resolved 106 packages` and finish in well under a second, and
+`.venv\Scripts\python.exe` exists.
+
+**Do not** type `python -m venv .venv`, `pip install`, or `Activate.ps1`. Installing into
+`.venv` with pip leaves the lock stale, and the next `uv sync` removes what you installed.
+If you truly need the pip interface it is `uv pip install` — and you accept the lock is now
+stale.
+
+### Step 4 — prove the environment is the one you think it is
+
+```powershell
+uv run python --version                                  # -> Python 3.11.16
+uv run python -c "import sys; print(sys.executable)"      # -> ...\.venv\Scripts\python.exe
+python --version                                          # -> Python 3.13.2 (global, unused)
+```
+
+That pair is the point of uv: bare `python` is still 3.13, `uv run python` is 3.11 from
+`.venv\Scripts\`. Both are true; only the second is the project's.
+
+Now prove the dependency set actually imports — a lock can resolve and still have a broken
+wheel:
+
+```powershell
+uv run python -c "import fastapi, pydantic, langgraph, langchain_google_genai, fastmcp, faiss, httpx, yaml; print('imports ok')"
+```
+
+Then the two reproducibility checks:
+
+```powershell
+uv lock --check          # silent, exit 0 = lock matches pyproject.toml (this is the CI gate)
+uv tree --depth 1        # why each package is installed
+```
+
+**Expected:** `imports ok`; `uv lock --check` prints nothing and exits 0; `uv tree --depth 0`
+shows `triagegraph v0.1.0` at the root.
+
+Known-good versions from the current lock:
+
+| Package | Version |
+|---|---|
+| Python (in `.venv`) | 3.11.16 |
+| fastapi | 0.165.2 |
+| pydantic | 2.14.4 |
+| langgraph | 1.2.25 |
+| fastmcp | 4.2.7 |
+| faiss-cpu | 1.16.1 |
+| httpx | 0.29.0 |
+| langchain-google-genai | 4.6.0 |
+| packages in lock | 106 |
+
+### Step 5 — the doctor script: one command that proves the machine is ready
+
+Save this as `scripts\doctor.py`. It checks the interpreter, the environment, the imports and
+the external tools, and names the layer that is lying. Run it first whenever something feels
+broken.
+
+```python
+# scripts/doctor.py
+import importlib, os, shutil, subprocess, sys
+from pathlib import Path
+
+REQUIRED = [
+    "fastapi",
+    "uvicorn",
+    "pydantic",
+    "httpx",
+    "langgraph",
+    "langchain_core",
+    "faiss",
+    "fastmcp",
+    "pytest",
+]
+
+
+def line(ok, msg):
+    print(("OK   " if ok else "FAIL ") + msg)
+    return ok
+
+
+def main():
+    ok = True
+    ok &= line(sys.version_info[:2] == (3, 11), f"python {sys.version.split()[0]} (want 3.11)")
+    ok &= line(
+        Path(sys.executable).parts[-3:-1] == (".venv", "Scripts"),
+        f"running from .venv ({sys.executable})",
+    )
+    for mod in REQUIRED:
+        try:
+            importlib.import_module(mod)
+            ok &= line(True, f"import {mod}")
+        except Exception as e:
+            ok &= line(False, f"import {mod}: {e}")
+    ok &= line(shutil.which("nuclei") is not None, "nuclei on PATH")
+    ok &= line(shutil.which("docker") is not None, "docker CLI")
+    try:
+        v = subprocess.run(
+            ["docker", "info", "--format", "{{.ServerVersion}}"],
+            capture_output=True,
+            text=True,
+            timeout=20,
+        )
+        server = v.stdout.strip()
+        # on Windows the CLI still exits 0 when the daemon is down, so check the output
+        ok &= line(bool(server), "docker daemon " + (server or "(stopped, start Docker Desktop)"))
+    except Exception:
+        ok &= line(False, "docker daemon")
+    ok &= line(Path(".env").exists(), ".env present")
+    ok &= line(bool(os.getenv("GOOGLE_API_KEY")), "GOOGLE_API_KEY visible to the process")
+    print("\nRESULT:", "ready" if ok else "not ready")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+```
+
+```powershell
+uv run --env-file .env python scripts\doctor.py
+```
+
+**Expected:** every line starts with `OK` and the last line is `RESULT: ready`.
+
+Two assertions earn their keep. The **interpreter** check catches a bare
+`python scripts\doctor.py`, which would run the global 3.13. The **`.venv`** check catches
+the uv-era mistake — forgetting the `uv run` prefix — and prints the interpreter path, so the
+cause is one readable line instead of a silent wrong-environment run. The **daemon** check
+reads `docker info` output rather than its exit code, because on Windows the CLI exits `0`
+with an empty version while the daemon is stopped.
+
+On this checkout today the `.env` and `GOOGLE_API_KEY` lines fail (no key yet), and the
+docker daemon line fails while Docker Desktop is stopped. That is the script doing its job.
+
+### Step 6 — the parts that are not Python
+
+Short version; details in [Local labs](#local-labs) and [Baseline ZAP scan](#baseline-zap-scan).
+
+```powershell
+# Docker daemon, then labs
+Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"       # wait 60-90 s
+docker compose up -d juiceshop dvwa
+(Invoke-WebRequest -UseBasicParsing http://localhost:3300).StatusCode   # 200
+(Invoke-WebRequest -UseBasicParsing http://localhost:8800).StatusCode   # 200
+
+# Nuclei (Go must be on PATH)
+go install -v github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest
+nuclei -version
+nuclei -update-templates
+```
+
+On the labs: open `http://localhost:8800/setup.php` **once** and click "Create / Reset
+Database", or DVWA answers with a database error and every scan against it is noise.
+
+Model key — file, never `setx`:
+
+```powershell
+# .env  (gitignored; commit .env.example instead)
+GOOGLE_API_KEY=your-key-here          # bare value: no quotes, no trailing space
+ALLOWED_HOSTS=localhost,juiceshop,dvwa
+LLM_MODEL=gemini-3.5-flash            # gemini-2.5-flash is retired: it returns 404
+LLM_MAX_OUTPUT_TOKENS=1200
+MAX_CONCURRENCY=4
+```
+
+```powershell
+# copy the committed template, then fill the one secret line
+Copy-Item .env.example .env
+# .env already exists? edit instead of copying:
+(Get-Content .env) -replace '^GOOGLE_API_KEY=.*$', 'GOOGLE_API_KEY=AIza...' |
+  Set-Content .env -Encoding ascii
+```
+
+```powershell
+uv run --env-file .env python -c "import os; print(bool(os.getenv('GOOGLE_API_KEY')))"
+# True
+```
+
+`--env-file` loads the keys for that one process only. `setx` would write the key into the
+user environment, where every process and every screenshot can read it, and it survives
+rotation.
+
+### From-zero rebuild (single block)
+
+The proof that the environment is disposable. Run it before a demo, or after cloning
+somewhere else:
+
+```powershell
+uv python install 3.11
+uv python pin 3.11
+uv lock --check                 # silent + exit 0 = pyproject and lock agree
+Remove-Item -Recurse -Force .venv
+uv sync --frozen                # rebuild from the lock only — no resolution
+uv run pytest                   # exits 5 "no tests ran" until tests/ exists — normal
+uv run ruff check .
+```
+
+`--frozen` is the important flag: it refuses to resolve, so success proves another machine
+gets the same wheels from `git clone` + `uv sync`. If it fails, the lock was stale — run
+`uv lock`, then repeat.
+
+### Setup checklist
+
+- [ ] `uv --version` is 0.12 or newer
+- [ ] `.python-version` exists and says `3.11`
+- [ ] `uv run python --version` prints 3.11.x from `.venv\Scripts\`
+- [ ] all dependencies import in one `uv run python -c ...`
+- [ ] `uv lock --check` silent, exit 0
+- [ ] `uv.lock` committed; no `requirements.txt` anywhere
+- [ ] `.venv/` gitignored and rebuildable with `uv sync --frozen`
+- [ ] `docker info --format "{{.ServerVersion}}"` answers
+- [ ] both labs answer 200 on `:3300` and `:8800`
+- [ ] `nuclei -version` prints v3.x
+- [ ] `.env` present locally, `.env.example` committed, no key in git
+- [ ] `uv run --env-file .env python scripts\doctor.py` prints `RESULT: ready`
+
+## Quick start (daily commands)
+
+For a checkout whose environment already exists — first-time setup is the section above.
 
 ```powershell
 uv sync                 # creates .venv/ from pyproject.toml + uv.lock
 uv add <package>        # add a runtime dependency
 uv add --dev <package>  # add a dev dependency
-uv run pytest           # run tests inside the managed env
-uv run ruff check       # lint
+uv run pytest -q        # the offline suite, ~0.2 s
+uv run ruff check .     # lint
+uv run ruff format .    # format
+
+# triage a saved scanner artifact (ZAP JSON or Nuclei JSONL)
+uv run python -m triagegraph.cli data\zap_juiceshop.json
+uv run python -m triagegraph.cli data\zap_juiceshop.json --json --out data\report.json
+
+# everything, one entry point: sync | doctor | up | scan | test | demo | bootstrap | clean
+.\scripts\task.ps1 test
 ```
 
 `uv sync` resolves the pinned Python 3.11 (3.11.16 locally) regardless of the system
@@ -287,6 +646,67 @@ instances, one root cause per header family, one info-level row that means nothi
 actionable. It is small on purpose — an active ZAP scan and Nuclei templates get added once
 ingestion is stable.
 
+## Results (measured)
+
+Run on 14 December 2026, arm `A1_deterministic`, input `data/zap_juiceshop.json` (passive ZAP
+baseline against Juice Shop: 8 alert types, 33 instances). Reproduce with the two commands in
+"How to test" below; nothing in this table was typed by hand.
+
+| Metric | Value |
+|---|---|
+| Raw instances from ZAP | 33 |
+| Unique findings after dedupe | 30 |
+| Kept after the rule pack | 20 |
+| Dropped | 10 |
+| Reduction (of unique) | 33.3 % |
+| `informational_no_action` | 6 |
+| `informational_severity` | 4 |
+| Kept group `security_headers` | 13 |
+| Kept group `cors` | 5 |
+| Kept group `insecure_js` | 2 |
+| Model calls / tokens / cost | 0 / 0 / 0 — deterministic arm |
+| Pipeline latency | min 0.9 ms, median 1.1 ms, max 2.5 ms (20 in-process runs) |
+
+Read it honestly: Juice Shop's passive findings sit on many distinct paths, so dedupe collapses
+only 3 of 33 instances. The reduction worth demonstrating here is the rule pack — 10 of 30 unique
+findings dropped, all informational — not the dedupe. An active scan or a Nuclei run will move the
+first two numbers; nothing in the table is extrapolated from them.
+
+## How to test
+
+```powershell
+uv sync                              # environment from uv.lock
+uv run pytest -q                     # 35 tests, offline, ~0.2 s
+uv run ruff check .                  # lint
+uv run ruff format --check .         # formatting
+.\scripts\task.ps1 doctor            # machine readiness, 17 checks
+
+# the pipeline itself, on the artifact the lab produced
+uv run python -m triagegraph.cli data\zap_juiceshop.json
+
+# all gates at once (doctor + ruff + format + pytest + eval once it exists)
+.\scripts\task.ps1 test
+```
+
+What each test file proves:
+
+| File | Proves |
+|---|---|
+| `tests/test_models.py` | ids are stable and query-order independent; contracts round-trip JSON; severity ranks are ordered |
+| `tests/test_normalise.py` | ZAP instances expand; risk, CWE, param and evidence map; Nuclei JSONL parses; a bad line is named, not dropped |
+| `tests/test_dedupe.py` | one rule on one path is one finding; alerts sharing a plugin id stay separate; group mapping |
+| `tests/test_filters.py` | informational is dropped with a reason; headers are config issues, not vulnerabilities; catch-all detection |
+| `tests/test_pipeline.py` | funnel numbers are internally consistent; two runs are identical; catch-all suppression is opt-in |
+
+Live lab checks (optional, Docker Desktop running):
+
+```powershell
+.\scripts\task.ps1 up                       # Juice Shop :3300, DVWA :8800
+docker compose --profile scan run --rm zap  # regenerate data\zap_juiceshop.json
+```
+
+Expected: `FAIL-NEW: 0 WARN-NEW: 6 PASS: 62` and a fresh report under `data\`.
+
 ## Evaluation plan
 
 The claim TriageGraph has to earn is *"better than reading the raw report"*, so the scoring
@@ -325,6 +745,10 @@ target is a hand-labelled golden set, not a vibe check.
 | Wrong Python picked up | The project is pinned to 3.11 via `.python-version`; always run through `uv run`, not the bare system interpreter |
 | Import errors after editing dependencies | `uv sync`, then re-run — never `pip install` into `.venv/` directly |
 | Something needs an API key | Create a local `.env` (gitignored) with the model key; keys never go in code or the README |
+| `warning: Failed to parse environment file .env at position 0` and the variable is `None` | The file was written with `Set-Content -Encoding utf8` on PowerShell 5.1, which adds a BOM. Rewrite with `-Encoding ascii` |
+| Model call returns `404 NOT_FOUND ... no longer available to new users` | The model id in `LLM_MODEL` is retired (`gemini-2.5-flash` is). Use a current one: `gemini-3.5-flash` or `gemini-3.5-flash-lite` |
+| Model call returns `401` / `API key not valid` | Key value has quotes or a trailing space, or the key was rotated. The value must be bare: `GOOGLE_API_KEY=AQ.Ab...` |
+| `401` on the key check but the value looks right | `python-dotenv` is not installed; only `uv run --env-file .env ...` and later `pydantic-settings` read `.env`. Bare `python` sees nothing |
 
 ## Dependencies
 

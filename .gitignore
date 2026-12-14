@@ -1,0 +1,20 @@
+# Python / uv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.ruff_cache/
+.pytest_cache/
+.coverage
+
+# Secrets and model keys
+.env
+.env.*
+!.env.example
+
+# ZAP / Nuclei container output (mounted at ./data -> /zap/wrk)
+data/*
+!data/.gitkeep
+
+# FAISS index and embedded corpus, rebuilt by one command (D9)
+index/
