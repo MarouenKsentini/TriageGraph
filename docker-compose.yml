@@ -14,3 +14,9 @@ services:
     volumes: ["./data:/zap/wrk"]
     command: ["zap-baseline.py", "-t", "http://juiceshop:3000",
               "-J", "zap_juiceshop.json", "-m", "3", "-T", "60"]
+  triage:
+    build: .
+    image: triagegraph:0.1.0
+    profiles: ["cli"]
+    volumes: ["./data:/app/data:ro"]
+    command: ["data/zap_juiceshop.json"]

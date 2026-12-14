@@ -24,6 +24,7 @@ only ever sees the findings a human would actually have to think about.
 - [Baseline ZAP scan](#baseline-zap-scan)
 - [Results (measured)](#results-measured)
 - [How to test](#how-to-test)
+- [Docker](#docker)
 - [Evaluation plan](#evaluation-plan)
 - [Scope and safety rules](#scope-and-safety-rules)
 - [Troubleshooting](#troubleshooting)
@@ -223,7 +224,8 @@ the part that has to be right before any model is involved.
 - **Nuclei is parse-only.** The JSONL parser is tested on a small synthetic fixture; there is no
   Compose service, no runner, and no real Nuclei artifact in `data/` yet.
 - **No golden set and no scoring harness**, so this README makes no precision/recall claim.
-- **No API and no report view** (P6), no CI workflow, no `docs/` notes.
+- **No API and no report view** (P6). CI runs lint + format + tests on every push
+  (`.github/workflows/ci.yml`), and `docs/verification.md` is the captured transcript.
 - `tests/fixtures/zap_extract.json` is a trimmed extract of the real report (3 alerts,
   4 instances) so the suite stays fast and offline.
 
@@ -706,6 +708,29 @@ docker compose --profile scan run --rm zap  # regenerate data\zap_juiceshop.json
 ```
 
 Expected: `FAIL-NEW: 0 WARN-NEW: 6 PASS: 62` and a fresh report under `data\`.
+
+## Docker
+
+The image runs the deterministic arm only: no lab, no key, no network at run time.
+
+```powershell
+docker build -t triagegraph:0.1.0 .
+
+# the committed fixture, no mount needed
+docker run --rm triagegraph:0.1.0
+
+# a real artifact from data\ (read-only mount)
+docker run --rm --mount "type=bind,source=$((Resolve-Path data).Path),target=/app/data,readonly" `
+  triagegraph:0.1.0 data/zap_juiceshop.json
+
+# or through compose, with the same mount declared
+docker compose --profile cli run --rm triage
+```
+
+The container runs as uid 10001 and writes nothing to the mounted folder. Image size is ~1.08 GB
+because every declared dependency is installed; only `pydantic` is used by this arm so far.
+A pasted, re-runnable transcript of every command in this README lives in
+[`docs/verification.md`](docs/verification.md).
 
 ## Evaluation plan
 
