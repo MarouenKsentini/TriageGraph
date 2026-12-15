@@ -1,0 +1,28 @@
+name: zap_extract
+artifact: tests/fixtures/zap_extract.json
+target: http://juiceshop:3000
+labels:
+  3cf88a6be59e:
+    verdict: config_issue
+    actionable: true
+    severity: medium
+    root_cause_group: security_headers
+    note: Missing CSP header on the SPA root is a real configuration hardening item.
+  6c6d016f1d34:
+    verdict: config_issue
+    actionable: true
+    severity: medium
+    root_cause_group: security_headers
+    note: CSP missing on a second path; still worth fixing but lower urgency than root.
+  0bd8451855a0:
+    verdict: config_issue
+    actionable: true
+    severity: low
+    root_cause_group: security_headers
+    note: Missing COEP isolation header; configuration issue.
+  209494257ee6:
+    verdict: informational
+    actionable: false
+    severity: info
+    root_cause_group: info_disclosure
+    note: Modern Web Application fingerprint, no direct security action.

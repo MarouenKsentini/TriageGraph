@@ -1,0 +1,16 @@
+name: nuclei_extract
+artifact: tests/fixtures/nuclei_extract.jsonl
+target: http://juiceshop:3000
+labels:
+  f56d1938d8c0:
+    verdict: true_positive
+    actionable: true
+    severity: medium
+    root_cause_group: exposure
+    note: Publicly accessible FTP panel on Juice Shop; exposed admin/panel content.
+  8bd91258ab7f:
+    verdict: informational
+    actionable: false
+    severity: info
+    root_cause_group: info_disclosure
+    note: Technology detection banner only.

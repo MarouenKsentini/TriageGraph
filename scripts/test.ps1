@@ -1,5 +1,5 @@
 # scripts/test.ps1 - the quality gates, one command, no activation
-# usage: .\scripts\test.ps1            (add -SkipEval while eval/ does not exist yet)
+# usage: .\scripts\test.ps1            (-SkipEval skips the eval gate)
 param(
     [switch]$SkipEval
 )
@@ -22,9 +22,9 @@ Gate "ruff format"     { uv run ruff format --check . }
 Gate "pytest"          { uv run pytest -q }
 
 if ($SkipEval -or -not (Test-Path eval\run_eval.py)) {
-    Write-Host "`nWARN eval gate skipped (eval/run_eval.py absent until D13)" -ForegroundColor Yellow
+    Write-Host "`nWARN eval gate skipped (-SkipEval or eval/run_eval.py absent)" -ForegroundColor Yellow
 } else {
-    Gate "eval A1"     { uv run --env-file .env python -m eval.run_eval --arm A1_deterministic --gate 0.80 }
+    Gate "eval A1"     { uv run --env-file .env python -m eval.run_eval --arm A1_deterministic --gate 0.80 --no-write }
 }
 
 if ($failed.Count -gt 0) {

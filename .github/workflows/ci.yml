@@ -26,3 +26,6 @@ jobs:
 
       - name: Run the pipeline on the committed fixture
         run: uv run python -m triagegraph.cli tests/fixtures/zap_extract.json
+
+      - name: Eval gate (A1 deterministic)
+        run: uv run python -m eval.run_eval --arm A1_deterministic --gate 0.80 --no-write --runs 1

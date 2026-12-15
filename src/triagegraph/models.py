@@ -105,6 +105,9 @@ class Metrics(BaseModel):
     dropped_by_reason: dict[str, int] = Field(default_factory=dict)
     groups: dict[str, int] = Field(default_factory=dict)
     soft_404_checked: bool = False
+    model_calls: int = 0
+    tokens: int = 0
+    cost_usd: float = 0.0
 
 
 class Report(BaseModel):
