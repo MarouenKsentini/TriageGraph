@@ -10,7 +10,6 @@ __pycache__/
 # Secrets and model keys
 .env
 .env.*
-!.env.example
 .env.example
 
 # ZAP / Nuclei container output (mounted at ./data -> /zap/wrk)
